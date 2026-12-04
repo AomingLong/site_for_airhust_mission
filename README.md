@@ -1,47 +1,95 @@
 # Lamplace Site for AirHUST Mission
 
-本仓库用于存放 AirHUST 无人机任务项目的站点源码与相关资料。
+本仓库用于存放 AirHUST 无人机任务项目的站点源码、任务资料与 ROS 代码。
 
 ## 当前状态
 
 - [x] 仓库初始化
+- [x] 目录骨架创建（占位文件待替换）
 - [ ] 站点页面开发
-- [ ] 任务资料整理（说明、分工表、开发笔记）
+- [ ] 任务资料整理
+- [ ] ROS 节点代码填充与编译
 - [ ] 在线部署
 
-目前仓库中只有本 README，后续会把站点页面和任务资料逐步放进来。
+> 目录下以 `.gitkeep` 或同名空文件占位，后续用真实内容替换即可。
 
-## 目录结构（规划）
+## 目录结构
 
 ```text
 .
-├── README.md      # 本文件
-├── docs/          # 任务文档、笔记、分工表
-├── assets/        # 图片、图标等静态资源
-└── site/          # 站点源码（HTML / CSS / JS）
+├── README.md
+├── .gitignore
+├── docs/                         # 任务资料、笔记、分工表
+├── assets/                       # 图片、图标等静态资源
+├── site/                         # 站点源码
+└── ros/
+    └── airhust_complete_mission/ # ROS 包（catkin package）
+        ├── CMakeLists.txt
+        ├── package.xml
+        ├── launch/
+        │   └── mission.launch
+        ├── msg/
+        ├── include/
+        │   └── airhust_complete_mission/
+        ├── src/
+        │   ├── mission_state_machine.cpp
+        │   ├── avoidance.cpp
+        │   ├── gate_node.cpp
+        │   └── vision.cpp
+        ├── scripts/
+        ├── worlds/
+        └── models/
 ```
 
-> 目录结构会根据实际开发调整，以仓库中最终存在的内容为准。
+## 文件应该放在哪里
 
-## 本地预览
+| 内容 | 位置 |
+| --- | --- |
+| 状态机 | `ros/airhust_complete_mission/src/mission_state_machine.cpp` |
+| 避障 / 穿门 / 视觉节点 | `ros/airhust_complete_mission/src/*.cpp` |
+| launch 文件 | `ros/airhust_complete_mission/launch/` |
+| 自定义消息 | `ros/airhust_complete_mission/msg/` |
+| 头文件 | `ros/airhust_complete_mission/include/airhust_complete_mission/` |
+| Python 节点 | `ros/airhust_complete_mission/scripts/` |
+| 任务书 / 笔记 / 分工表 | `docs/` |
+| 图片等资源 | `assets/` |
+| 站点页面 | `site/` |
 
-站点源码就绪后，可以用任意静态服务器预览。例如在本仓库根目录执行：
+> ROS 包要求 `CMakeLists.txt` 和 `package.xml` 与 `src/` 同级。
+
+## 本地预览站点
 
 ```bash
+cd site
 python3 -m http.server 8000
 ```
 
-然后浏览器打开 `http://localhost:8000`。
+浏览器打开 `http://localhost:8000`。
 
-## 相关资源
+## ROS 代码使用
 
-- 任务：AirHUST 无人机任务（第五关：多阶段自主飞行）
-- 常用技术：ROS Noetic、PX4、MAVROS、PCL、OpenCV
-- 站点具体内容以实际提交为准。
+克隆到 catkin 工作区的 `src/` 下后编译：
+
+```bash
+cd ~/catkin_ws/src
+git clone https://github.com/AomingLong/Lamplace_site_for_airhust_mission.git
+cd ~/catkin_ws
+catkin_make
+```
+
+> 当前 ROS 文件只是占位，替换成真实代码并补全 `CMakeLists.txt` 后才能编译通过。
 
 ## 贡献
 
-推荐开功能分支开发，完成后合并到 `main`。提交前请确认：
+推荐开功能分支开发，完成后合并到 `main`：
+
+- `feature/state-machine`
+- `feature/avoidance`
+- `feature/gate`
+- `feature/vision`
+- `feature/site`
+
+提交前请确认：
 
 1. 不上传密钥、Token、虚拟机本地路径等敏感信息；
 2. 图片、模型等大文件尽量压缩，或使用外链；

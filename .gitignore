@@ -1,0 +1,13 @@
+# Catkin build outputs
+build/
+devel/
+logs/
+.catkin_workspace
+
+# Python
+__pycache__/
+*.pyc
+
+# OS / editor
+.DS_Store
+*.swp
