@@ -1,0 +1,107 @@
+#include "gate_node.h"
+
+int main(int argc, char** argv)
+{
+  //初始化节点
+  ros::init(argc, argv, "gate_node");
+  ros::NodeHandle nh;          //话题用
+  ros::NodeHandle pnh("~");    //读参数用
+
+  //初始化发布器
+  setpoint_pub  = nh.advertise<mavros_msgs::PositionTarget>("/mavros/setpoint_raw/local", 100);
+  gate_done_pub = nh.advertise<std_msgs::Empty>("/gate_done", 1, true);  // latch 防止状态机漏收
+
+  // 3) 初始化订阅器（话题名和其他节点保持一致）
+  ros::Subscriber phase_sub = nh.subscribe<std_msgs::Int32>("/mission_phase", 1, phaseCb);
+  ros::Subscriber cloud_sub = nh.subscribe<sensor_msgs::PointCloud2>("/cloud_registered", 1, cloudCb);
+  ros::Subscriber odom_sub  = nh.subscribe<nav_msgs::Odometry>("/mavros/local_position/odom", 10, odomCb);
+
+  // 4) 读参数（覆盖 .h 里的默认值）
+  pnh.param<float>("home_x", g_home_x, -9.5f);
+  pnh.param<float>("home_y", g_home_y, -4.0f);
+
+  // 5) 内部状态变量
+  int  door_idx       = 0;      // 当前穿第几扇门：0=门1, 1=门2
+  bool door_done_sent = false;  // GATE_DOOR 的 /gate_done 只发一次
+  bool ring_done_sent = false;  // GATE_RING 的 /gate_done 只发一次
+
+  ros::Rate rate(20.0);
+
+  //主循环
+  while (ros::ok())
+  {
+    ros::spinOnce();   //回调,更新g_phase/g_cloud/g_odom
+
+    bool my_turn = (g_phase == 3 && !door_done_sent) ||
+                   (g_phase == 4 && !ring_done_sent);
+    bool sent = false;   //本轮是否已经发过setpoint
+
+    if (my_turn && g_have_cloud && g_have_odom)
+    {
+      //GATE_DOOR
+      if (g_phase == 3)
+      {
+        if (door_idx == 0)  //门1
+        { 
+          door_x_min =  1.5f; door_x_max = 2.5f; 
+        }
+        else  //门2
+        {
+          door_x_min = -1.5f; door_x_max = 0.5f;
+        }
+
+        float cx = 0, cy = 0;
+        if (detectDoor(cx, cy))
+        {
+          flyTo(cx, cy, 1.2f);   // 朝通道中心飞（flyTo 内部发一帧 setpoint）
+          sent = true;
+
+          // 穿过判定：g_odom 是 local，cx 是 world，比较前要减 home
+          float cur_x = g_odom.pose.pose.position.x;
+          if (cur_x > (cx - g_home_x) + 0.3f)
+          {
+            door_idx++;
+            ROS_INFO("穿过门 %d，切换下一扇", door_idx);
+            if (door_idx >= 2)
+            {
+              gate_done_pub.publish(std_msgs::Empty());
+              door_done_sent = true;
+              ROS_INFO("GATE_DOOR 完成");
+            }
+          }
+        }
+      }
+
+      //GATE_RING
+      else if (g_phase == 4)
+      {
+        float cx = 0, cy = 0, cz = 0;
+        if (detectRing(cx, cy, cz))
+        {
+          flyTo(cx, cy, cz);
+          sent = true;
+
+          float cur_x = g_odom.pose.pose.position.x;
+          if (cur_x > (cx - g_home_x) + 0.3f)
+          {
+            gate_done_pub.publish(std_msgs::Empty());
+            ring_done_sent = true;
+            ROS_INFO("GATE_RING 完成");
+          }
+        }
+      }
+
+      // 我的阶段内若本轮没检测到目标，发悬停 setpoint 保活，防止飞控失联
+      if (!sent)
+      {
+        float x = g_odom.pose.pose.position.x;
+        float y = g_odom.pose.pose.position.y;
+        float z = g_odom.pose.pose.position.z;
+        flyTo(x + g_home_x, y + g_home_y, z);   // local 转回 world 再交给 flyTo
+      }
+    }
+
+    rate.sleep();
+  }
+  return 0;
+}
