@@ -11,6 +11,13 @@
 #include <pcl/point_cloud.h>
 #include <pcl/point_types.h>
 #include <pcl_conversions/pcl_conversions.h>
+#include <pcl/filters/passthrough.h>
+#include <pcl/filters/voxel_grid.h>
+#include <pcl/kdtree/kdtree_flann.h>
+#include <pcl/segmentation/extract_clusters.h>
+#include <pcl/filters/extract_indices.h>
+#include <pcl/common/common.h>
+#include <boost/make_shared.hpp>
 #include <cmath>
 #include <vector>
 
@@ -49,6 +56,10 @@ void odomCb(const nav_msgs::Odometry::ConstPtr& msg) {
 }
 
 //detection
+float door_x_min = -1.1f;
+float door_x_max = 2.1f;
+float door_y_min = -3.1f;
+float door_y_max =  0.1f; 
 bool detectDoor(float& cx, float& cy)
 {
   //点云无效就退出
@@ -59,19 +70,19 @@ bool detectDoor(float& cx, float& cy)
   pcl::PassThrough<pcl::PointXYZ> pass;//创建一个"按字段裁剪"的滤波器
   pass.setInputCloud(g_cloud);//全局点云
   pass.setFilterFieldName("z");//按z轴过滤
-  pass.setFilterLimits(0.9, 1.5);//只保留 z 在 0.9~1.5 米的点（环所在的高度）
+  pass.setFilterLimits(0.2,2.5);//只保留 z 在0.2~2.5米的点（门所在的高度）
   pcl::PointCloud<pcl::PointXYZ>::Ptr c1(new pcl::PointCloud<pcl::PointXYZ>);//空云接结果
   pass.filter(*c1);//过滤，结果存进c1
 
   pass.setInputCloud(c1);
   pass.setFilterFieldName("x");
-  pass.setFilterLimits(ring_x_min, ring_x_max);//只留x在环的x范围内的点
+  pass.setFilterLimits(door_x_min, door_x_max);//只留x在门的x范围内的点
   pcl::PointCloud<pcl::PointXYZ>::Ptr c2(new pcl::PointCloud<pcl::PointXYZ>);
   pass.filter(*c2);
 
   pass.setInputCloud(c2);
   pass.setFilterFieldName("y");
-  pass.setFilterLimits(ring_y_min, ring_y_max);
+  pass.setFilterLimits(door_y_min, door_y_max);
   pcl::PointCloud<pcl::PointXYZ>::Ptr roi(new pcl::PointCloud<pcl::PointXYZ>);//空云接结果(最终区域)
   pass.filter(*roi);
 
@@ -93,34 +104,47 @@ bool detectDoor(float& cx, float& cy)
   ec.setInputCloud(down);
   ec.extract(clusters);//聚类结果存进clusters
 
-  std::vector<Eigen::Vector3f> poles;//容器装门杆中心
-  for (auto& c : clusters) {  //遍历每个簇
-    pcl::PointCloud<pcl::PointXYZ>::Ptr cl(new pcl::PointCloud<pcl::PointXYZ>); // 建空云装这一簇的点
-    pcl::extractIndices<pcl::PointXYZ> ex;        //创建"按索引提取"工具
-    ex.setInputCloud(down);                       //从down里提
-    ex.setIndices(boost::make_shared<std::vector<int>>(c.indices)); //提取这一簇的点的编号
-    ex.filter(*cl);//执行，这簇的点存进cl
-    pcl::PointXYZ mn, mx;                         // 声明包围盒的两个角
-    pcl::getMinMax3D(*cl, min, max);
-    float dx = max.x - min.x, dy = max.y - min.y, dz = max.z - min.z; //簇在三个方向的尺寸
-    if (dz > 0.8 && dx < 0.3 && dy < 0.3) {  //判断:高&细=>竖直门杆
-      poles.push_back(Eigen::Vector3f((mn.x+mx.x)/2, (mn.y+mx.y)/2, 0)); //杆中心
+  std::vector<std::pair<float, float>> walls;
+  for (auto& c : clusters) {
+    pcl::PointCloud<pcl::PointXYZ>::Ptr cl(new pcl::PointCloud<pcl::PointXYZ>);
+    pcl::extractIndices<pcl::PointXYZ> ex;
+    ex.setInputCloud(down);
+    ex.setIndices(boost::make_shared<std::vector<int>>(c.indices));
+    ex.filter(*cl);
+    pcl::PointXYZ mn, mx;
+    pcl::getMinMax3D(*cl, mn, mx);
+    float dx = mx.x - mn.x, dz = mx.z - mn.z;
+    if (dx < 0.35 && dz > 0.8) {
+      walls.push_back(std::make_pair(mn.y, mx.y));
     }
   }
 
-  if (poles.size() < 2) return false;             //不到两根杆(构不成一个门),退出
-  float best = 1e9; int a = 0, b = 1;             //best记录最短距离,a&b记录是哪两根杆
-  for (size_t i = 0; i < poles.size(); ++i)       //外层循环：第一根杆
-    for (size_t j = i+1; j < poles.size(); ++j) { //内层循环：第二根杆（j 从 i+1 开始避免重复配对）
-      float d = (poles[i] - poles[j]).norm();     //算这两根杆之间的距离
-      if (d < best && d > 0.5) {                  //比当前最短还短，且距离大于 0.5m（排除碎簇）
-        best = d; a = i; b = j;                   //更新最短距离和对应的两根杆
-      }
+  std::sort(walls.begin(), walls.end());
+  float cursor = door_y_min;
+  float best_gap = 0.0f, gap_center = 0.0f;
+  for (auto& w : walls) {
+    if (w.first - cursor > best_gap) {
+      best_gap = w.first - cursor;
+      gap_center = (cursor + w.first) * 0.5f;
     }
-  cx = (poles[a].x() + poles[b].x()) * 0.5;       //门中心x
-  cy = (poles[a].y() + poles[b].y()) * 0.5;       //门中心y
+    if (w.second > cursor) cursor = w.second;
+  }
+  if (door_y_max - cursor > best_gap) {
+    best_gap = door_y_max - cursor;
+    gap_center = (cursor + door_y_max) * 0.5f;
+  }
+
+  if (best_gap < 0.5f) return false;   // 空隙太窄，不是通道
+
+  cx = (door_x_min + door_x_max) * 0.5f;
+  cy = gap_center;
   return true;
 }
+
+float ring_x_min = -1.0f;
+float ring_x_max = 1.5f;
+float ring_y_min = -5.3f;
+float ring_y_max = -3.7f;
 
 bool detectRing(float& cx,float& cy,float& cz){
   if (!g_cloud || g_cloud->empty()){    //点云指针为空或是空云，直接失败退出
@@ -164,6 +188,7 @@ bool detectRing(float& cx,float& cy,float& cz){
 }
 
 //flight
+float g_home_x = -9.5f, g_home_y = -4.0f;
 void flyTo(float x,float y,float z){
   mavros_msgs::PositionTarget sp;//空的位置控制消息,变量名sp
   sp.header.stamp = ros::Time::now();//打上当前时间戳，飞控靠它判断指令新不新
