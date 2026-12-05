@@ -70,6 +70,12 @@
     <rosparam command="load" file="$(find airhust_complete_mission)/config/avoidance.yaml"/>
 
     <node pkg="airhust_complete_mission" type="avoidance" name="avoidance" output="screen"/>
+
+    <!-- gatedoor and gatering（lam） -->
+    <node pkg="airhust_complete_mission" type="gate_node" name="gate_node" output="screen">
+        <param name="home_x" value="$(arg x)"/>
+        <param name="home_y" value="$(arg y)"/>
+    </node>
     
     <!-- PCL mapping:publish /cloud_registered -->
     <include file="$(find simulation)/launch/cloud_register_mapping.launch">
