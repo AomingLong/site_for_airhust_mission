@@ -1,4 +1,4 @@
-make_minimum_required(VERSION 3.0.2)
+cmake_minimum_required(VERSION 3.0.2)
 project(airhust_complete_mission)
 
 find_package(catkin REQUIRED COMPONENTS
