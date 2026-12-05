@@ -20,6 +20,7 @@
 #include <boost/make_shared.hpp>
 #include <cmath>
 #include <vector>
+#include <algorithm>
 
 ros::Publisher  setpoint_pub;
 ros::Publisher  gate_done_pub;
