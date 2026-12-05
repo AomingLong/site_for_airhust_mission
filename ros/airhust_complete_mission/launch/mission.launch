@@ -60,8 +60,16 @@
     <!-- 随机摆放柱子、门、方环、二维码和图片 -->
     <node if="$(arg randomize)" name="mission_spawner" pkg="airhust_complete_mission"
           type="spawn_random.py" output="screen"/>
+          
     <!-- mission_state_machine,the only node to send setpoint -->
     <node pkg="airhust_complete_mission" type="mission_state_machine" name="mission_state_machine" output="screen">
     	<param name="need_confirm" value="$(arg need_confirm)"/>
     </node>
+    
+    <!-- PCL mapping:publish /cloud_registered -->
+    <include file="$(find simulation)/launch/cloud_register_mapping.launch">
+    	<arg name="lidar_msg_type" value="auto"/>
+    	<arg name="model_name" value="$(arg vehicle)"/>
+    	<arg name="model_frame" value="world"/>
+    </include>
 </launch>
