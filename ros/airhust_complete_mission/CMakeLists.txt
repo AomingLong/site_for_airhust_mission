@@ -34,12 +34,12 @@ target_link_libraries(avoidance ${catkin_LIBRARIES})
 add_dependencies(avoidance ${catkin_EXPORTED_TARGETS})
 
 #穿门(lcy & lam)
-#add_executable(gate_node src/gate_node.cpp)
-#target_link_libraries(gate_node ${catkin_LIBRARIES})
+add_executable(gate_node src/gate_node.cpp)
+target_link_libraries(gate_node ${catkin_LIBRARIES})
 
 #视觉(yrb)
-#add_executable(vision src/vision.cpp)
-#target_link_libraries(vision ${catkin_LIBRARIES})
+add_executable(vision src/vision.cpp)
+target_link_libraries(vision ${catkin_LIBRARIES})
 
 ########### Install ###########
 catkin_install_python(PROGRAMS
