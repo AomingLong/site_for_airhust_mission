@@ -93,7 +93,7 @@ bool detectDoor(float& cx, float& cy)
   pcl::PointCloud<pcl::PointXYZ>::Ptr down(new pcl::PointCloud<pcl::PointXYZ>);
   voxel.filter(*down);
 
-  pcl::KdTreeFLANN<pcl::PointXYZ>::Ptr tree(new pcl::KdTreeFLANN<pcl::PointXYZ>); //建Kd树
+  pcl::search::KdTree<pcl::PointXYZ>::Ptr tree(new pcl::search::KdTree<pcl::PointXYZ>); //建Kd树
   tree->setInputCloud(down);//降采样后的点喂给树
   std::vector<pcl::PointIndices> clusters;// 容器装聚类结果（每簇是点的编号列表）
   
@@ -108,7 +108,7 @@ bool detectDoor(float& cx, float& cy)
   std::vector<std::pair<float, float>> walls;
   for (auto& c : clusters) {
     pcl::PointCloud<pcl::PointXYZ>::Ptr cl(new pcl::PointCloud<pcl::PointXYZ>);
-    pcl::extractIndices<pcl::PointXYZ> ex;
+    pcl::ExtractIndices<pcl::PointXYZ> ex;
     ex.setInputCloud(down);
     ex.setIndices(boost::make_shared<std::vector<int>>(c.indices));
     ex.filter(*cl);
