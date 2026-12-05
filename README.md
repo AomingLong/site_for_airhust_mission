@@ -1,4 +1,4 @@
-# Lamplace Site for AirHUST Mission
+# Site for AirHUST Mission
 
 本仓库用于存放 AirHUST 无人机任务项目的站点源码、任务资料与 ROS 代码。
 
