@@ -167,6 +167,10 @@ class Spawner(object):
 
 def main():
     rospy.init_node("mission_spawner")
+    seed = rospy.get_param("~seed", 0)          
+    if seed:                                     
+        random.seed(seed)                        
+        rospy.loginfo("随机种子固定为 %d（可复现地图）" % seed)   
     sp = Spawner()
 
     pillars = sp.pillars()
