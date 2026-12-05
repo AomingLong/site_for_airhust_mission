@@ -123,7 +123,10 @@ enum Phase{START = 0,TAKEOFF,AVOID,GATE_DOOR,GATE_RING,VISION,DONE} phase = STAR
 
 void avoidDone_callBack(const std_msgs::Empty::ConstPtr& msg){
   if(phase == AVOID){
-    phase = GATE_DOOR;
+    //任务书 4.3：穿门/穿环二选一即可得 60 分，二者是并列关系。
+    //本方案只做穿环（环在起飞线正前方，避障后直飞可达），跳过穿门。
+    //穿门+穿环需走跳关通道回到过渡区，属加分项，本方案不做。
+    phase = GATE_RING;
   }
 }
 
