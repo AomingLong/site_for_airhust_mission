@@ -73,6 +73,7 @@
 
     <!-- gatedoor and gatering（lcy & lam） -->
     <node pkg="airhust_complete_mission" type="gate_node" name="gate_node" output="screen">
+        <rosparam command="load" file="$(find airhust_complete_mission)/config/gate.yaml"/>
         <param name="home_x" value="$(arg x)"/>
         <param name="home_y" value="$(arg y)"/>
     </node>
