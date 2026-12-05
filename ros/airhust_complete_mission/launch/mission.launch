@@ -71,10 +71,15 @@
 
     <node pkg="airhust_complete_mission" type="avoidance" name="avoidance" output="screen"/>
 
-    <!-- gatedoor and gatering（lam） -->
+    <!-- gatedoor and gatering（lcy & lam） -->
     <node pkg="airhust_complete_mission" type="gate_node" name="gate_node" output="screen">
         <param name="home_x" value="$(arg x)"/>
         <param name="home_y" value="$(arg y)"/>
+    </node>
+
+    <!-- vision(yrb) -->
+    <node pkg="airhust_complete_mission" type="vision_node.py" name="vision_node" output="screen">
+        <param name="phase_topic" value="/mission_phase"/>
     </node>
     
     <!-- PCL mapping:publish /cloud_registered -->
