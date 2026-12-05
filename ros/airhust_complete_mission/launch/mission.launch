@@ -61,15 +61,20 @@
     <node if="$(arg randomize)" name="mission_spawner" pkg="airhust_complete_mission"
           type="spawn_random.py" output="screen"/>
           
-    <!-- mission_state_machine,the only node to send setpoint -->
+    <!-- launch state machine -->
     <node pkg="airhust_complete_mission" type="mission_state_machine" name="mission_state_machine" output="screen">
     	<param name="need_confirm" value="$(arg need_confirm)"/>
     </node>
+    
+    <!-- avoidance:yaml 必须在 node 外全局加载，代码用全局 nh.param 读 -->
+    <rosparam command="load" file="$(find airhust_complete_mission)/config/avoidance.yaml"/>
+
+    <node pkg="airhust_complete_mission" type="avoidance" name="avoidance" output="screen"/>
     
     <!-- PCL mapping:publish /cloud_registered -->
     <include file="$(find simulation)/launch/cloud_register_mapping.launch">
     	<arg name="lidar_msg_type" value="auto"/>
     	<arg name="model_name" value="$(arg vehicle)"/>
-    	<arg name="model_frame" value="world"/>
+    	<arg name="map_frame" value="world"/>
     </include>
 </launch>
