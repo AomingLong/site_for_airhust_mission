@@ -113,11 +113,17 @@ int main(int argc, char** argv)
         }
         else
         {
-          //同理，没检测到环时朝 +x 缓慢推进，别悬停死锁
-          float cur_x = g_odom.pose.pose.position.x;
-          float cur_y = g_odom.pose.pose.position.y;
-          float cur_z = g_odom.pose.pose.position.z;
-          flyTo(cur_x + g_home_x + 0.3f, cur_y + g_home_y, cur_z);
+          //检测失败时绝不能保持当前 y 闷头 +x 推进：
+          //避障结束时 y 常被挤到 -3 附近（门墙那条带），直推会撞门墙。
+          //改为强制把 y 拉回环带中心，x 推进到环口，飞近了点云够了 detectRing 会接管。
+          float cur_x_world = g_odom.pose.pose.position.x + g_home_x;
+          float ring_cy = (ring_y_min + ring_y_max) * 0.5f;   // -4.5，环带中心
+          float target_x;
+          if (cur_x_world < ring_x_min)
+            target_x = ring_x_min + 0.3f;   // 还没进 ROI：推进到环口
+          else
+            target_x = cur_x_world + 0.3f;  // 已进 ROI：继续往前找环
+          flyTo(target_x, ring_cy, 1.2f);   // 关键：y 强制回到环带
           sent = true;
         }
       }
