@@ -23,19 +23,21 @@ include_directories(
   ${catkin_INCLUDE_DIRS}
 )
 
-########### 状态机（lam） ###########
+#状态机(lam)
 add_executable(mission_state_machine src/mission_state_machine.cpp)
 target_link_libraries(mission_state_machine ${catkin_LIBRARIES})
 add_dependencies(mission_state_machine ${catkin_EXPORTED_TARGETS})
 
-########### 避障（wfy） ###########
+#避障(wfy)
 add_executable(avoidance src/avoidance.cpp)
 target_link_libraries(avoidance ${catkin_LIBRARIES})
 add_dependencies(avoidance ${catkin_EXPORTED_TARGETS})
 
-# 穿门、视觉的.cpp还是空文件，传上来后把下面几行取消注释
+#穿门(lcy & lam)
 #add_executable(gate_node src/gate_node.cpp)
 #target_link_libraries(gate_node ${catkin_LIBRARIES})
+
+#视觉(yrb)
 #add_executable(vision src/vision.cpp)
 #target_link_libraries(vision ${catkin_LIBRARIES})
 
