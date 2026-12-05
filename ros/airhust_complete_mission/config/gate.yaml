@@ -1,0 +1,11 @@
+# 穿门穿环参数（gate_node，私有参数，launch 里 <rosparam> 在 node 内部加载）
+
+# 门通道 y 范围（两扇门通用）
+door_y_min: -3.1
+door_y_max:  0.1
+
+# 方环 ROI（世界坐标）
+ring_x_min: -1.0
+ring_x_max:  1.5
+ring_y_min: -5.3
+ring_y_max: -3.7
