@@ -11,16 +11,23 @@ int main(int argc, char** argv)
   setpoint_pub  = nh.advertise<mavros_msgs::PositionTarget>("/mavros/setpoint_raw/local", 100);
   gate_done_pub = nh.advertise<std_msgs::Empty>("/gate_done", 1, true);  // latch 防止状态机漏收
 
-  // 3) 初始化订阅器（话题名和其他节点保持一致）
+  //初始化订阅器（话题名和其他节点保持一致）
   ros::Subscriber phase_sub = nh.subscribe<std_msgs::Int32>("/mission_phase", 1, phaseCb);
   ros::Subscriber cloud_sub = nh.subscribe<sensor_msgs::PointCloud2>("/cloud_registered", 1, cloudCb);
   ros::Subscriber odom_sub  = nh.subscribe<nav_msgs::Odometry>("/mavros/local_position/odom", 10, odomCb);
 
-  // 4) 读参数（覆盖 .h 里的默认值）
+  //读参数（覆盖 .h 里的默认值）
   pnh.param<float>("home_x", g_home_x, -9.5f);
   pnh.param<float>("home_y", g_home_y, -4.0f);
+  //从gate.yaml读穿门穿环参数
+  pnh.param<float>("door_y_min", door_y_min, -3.1f);
+  pnh.param<float>("door_y_max", door_y_max,  0.1f);
+  pnh.param<float>("ring_x_min", ring_x_min, -1.0f);
+  pnh.param<float>("ring_x_max", ring_x_max,  1.5f);
+  pnh.param<float>("ring_y_min", ring_y_min, -5.3f);
+  pnh.param<float>("ring_y_max", ring_y_max, -3.7f);
 
-  // 5) 内部状态变量
+  //内部状态变量
   int  door_idx       = 0;      // 当前穿第几扇门：0=门1, 1=门2
   bool door_done_sent = false;  // GATE_DOOR 的 /gate_done 只发一次
   bool ring_done_sent = false;  // GATE_RING 的 /gate_done 只发一次
