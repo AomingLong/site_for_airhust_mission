@@ -37,14 +37,15 @@ add_dependencies(avoidance ${catkin_EXPORTED_TARGETS})
 add_executable(gate_node src/gate_node.cpp)
 target_link_libraries(gate_node ${catkin_LIBRARIES})
 
-#视觉(yrb)
-add_executable(vision src/vision.cpp)
-target_link_libraries(vision ${catkin_LIBRARIES})
+#视觉(yrb)(视觉是 Python 脚本，不需要 C++ 编译)
+#add_executable(vision src/vision.cpp)
+#target_link_libraries(vision ${catkin_LIBRARIES})
 
 ########### Install ###########
 catkin_install_python(PROGRAMS
   scripts/spawn_random.py
   scripts/spawn_pillars.py
+  scripts/vision_node.py              #视觉(yrb)
   DESTINATION ${CATKIN_PACKAGE_BIN_DESTINATION})
 
 install(DIRECTORY launch worlds models config
