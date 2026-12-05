@@ -81,6 +81,16 @@ int main(int argc, char** argv)
             }
           }
         }
+        else
+        {
+          //没检测到门时不能悬停：飞近了点云里门墙点才够。
+          //保持当前 y/z，只朝 +x 推进一点点，让 detectDoor 下一轮能接管。
+          float cur_x = g_odom.pose.pose.position.x;
+          float cur_y = g_odom.pose.pose.position.y;
+          float cur_z = g_odom.pose.pose.position.z;
+          flyTo(cur_x + g_home_x + 0.3f, cur_y + g_home_y, cur_z);
+          sent = true;
+        }
       }
 
       //GATE_RING
@@ -100,6 +110,15 @@ int main(int argc, char** argv)
             ring_done_sent = true;
             ROS_INFO("GATE_RING 完成");
           }
+        }
+        else
+        {
+          //同理，没检测到环时朝 +x 缓慢推进，别悬停死锁
+          float cur_x = g_odom.pose.pose.position.x;
+          float cur_y = g_odom.pose.pose.position.y;
+          float cur_z = g_odom.pose.pose.position.z;
+          flyTo(cur_x + g_home_x + 0.3f, cur_y + g_home_y, cur_z);
+          sent = true;
         }
       }
 
