@@ -88,11 +88,16 @@ bool detectDoor(float& cx, float& cy)
   pcl::PointCloud<pcl::PointXYZ>::Ptr roi(new pcl::PointCloud<pcl::PointXYZ>);//空云接结果(最终区域)
   pass.filter(*roi);
 
-   pcl::VoxelGrid<pcl::PointXYZ> voxel;//体素网格降采样器
+  //空 ROI 保护：ROI 里没有点就直接失败，避免后面 KdTree 报 empty input cloud
+  if (roi->empty()) return false;
+
+  pcl::VoxelGrid<pcl::PointXYZ> voxel;//体素网格降采样器
   voxel.setInputCloud(roi);
   voxel.setLeafSize(0.05, 0.05, 0.05);
   pcl::PointCloud<pcl::PointXYZ>::Ptr down(new pcl::PointCloud<pcl::PointXYZ>);
   voxel.filter(*down);
+
+  if (down->empty()) return false;//降采样后为空也直接失败
 
   pcl::search::KdTree<pcl::PointXYZ>::Ptr tree(new pcl::search::KdTree<pcl::PointXYZ>); //建Kd树
   tree->setInputCloud(down);//降采样后的点喂给树
@@ -120,6 +125,9 @@ bool detectDoor(float& cx, float& cy)
       walls.push_back(std::make_pair(mn.y, mx.y));
     }
   }
+
+  //没找到任何墙段就失败：否则下面会算出 best_gap=3.2 的假门，飞过去撞墙
+  if (walls.empty()) return false;
 
   std::sort(walls.begin(), walls.end());
   float cursor = door_y_min;

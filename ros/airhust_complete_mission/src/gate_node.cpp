@@ -48,19 +48,23 @@ int main(int argc, char** argv)
       //GATE_DOOR
       if (g_phase == 3)
       {
-        if (door_idx == 0)  //门1
+        //场景里近门 x∈[-1,0]、远门 x=2.0，飞机朝 +x 飞先遇近门。
+        //door_idx==0 必须先飞近门，否则会直接飞过近门撞墙。
+        if (door_idx == 0)  //门1 = 近门 x∈[-1,0]
         { 
-          door_x_min =  1.5f; door_x_max = 2.5f; 
+          door_x_min = -1.5f; door_x_max = 0.5f; 
         }
-        else  //门2
+        else  //门2 = 远门 x=2.0
         {
-          door_x_min = -1.5f; door_x_max = 0.5f;
+          door_x_min =  1.5f; door_x_max = 2.5f;
         }
 
         float cx = 0, cy = 0;
         if (detectDoor(cx, cy))
         {
-          flyTo(cx, cy, 1.2f);   // 朝通道中心飞（flyTo 内部发一帧 setpoint）
+          //目标点要落在门"后面"一点(cx+0.8)，否则飞到门中心就悬停，
+          //永远越不过下面 cx+0.3 的穿过判定线。
+          flyTo(cx + 0.8f, cy, 1.2f);
           sent = true;
 
           // 穿过判定：g_odom 是 local，cx 是 world，比较前要减 home
@@ -85,7 +89,8 @@ int main(int argc, char** argv)
         float cx = 0, cy = 0, cz = 0;
         if (detectRing(cx, cy, cz))
         {
-          flyTo(cx, cy, cz);
+          //同样飞到环后方一点，才能越过 cx+0.3 判定线
+          flyTo(cx + 0.8f, cy, cz);
           sent = true;
 
           float cur_x = g_odom.pose.pose.position.x;
