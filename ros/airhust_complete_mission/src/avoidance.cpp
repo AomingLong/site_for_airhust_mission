@@ -88,6 +88,7 @@ void print_param()
     cout << "target        : (" << target_x << ", " << target_y << ")" << endl;
     cout << "finish_x      : " << finish_x << "  (mavros 系)" << endl;
     cout << "vel_sp_max    : " << vel_sp_max << " m/s" << endl;
+    cout << "blind_forward : " << blind_forward_speed << " m/s" << endl;
     cout << "inflation_r   : " << inflation_radius << " m" << endl;
     cout << "self_filter_r : " << self_filter_radius << " m" << endl;
     cout << "frame_offset  : (" << frame_offset_x << ", " << frame_offset_y << ")" << endl;
@@ -144,6 +145,7 @@ int main(int argc, char **argv)
     nh.param<float>("avoid_timeout", avoid_timeout, 60.0f);
 
     nh.param<float>("vel_sp_max",             vel_sp_max,             0.50f);
+    nh.param<float>("blind_forward_speed",   blind_forward_speed,    0.35f);
     nh.param<float>("inflation_radius",       inflation_radius,       0.25f);
     nh.param<float>("self_filter_radius",     self_filter_radius,     0.30f);
     nh.param<float>("comfort_dist",           comfort_dist,           0.55f);

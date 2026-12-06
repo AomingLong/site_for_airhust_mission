@@ -148,6 +148,16 @@ void visionDone_callBack(const std_msgs::Empty::ConstPtr& msg){
 
 float err_max = 0.2f;
 
+// setpoint 保活：避障/穿环/视觉任一阶段节点停发超过 0.4s 时，
+// 状态机补发一帧悬停点，防止 PX4 因收不到 OFFBOARD 指令触发
+// "invalid setpoints / Failsafe: stop and wait"。
+ros::Time last_setpoint_time(0);
+void setpoint_echo_cb(const mavros_msgs::PositionTarget::ConstPtr& msg)
+{
+  (void)msg;
+  last_setpoint_time = ros::Time::now();
+}
+
 int main(int argc, char **argv)
 {
   setlocale(LC_ALL, "");
@@ -165,6 +175,10 @@ int main(int argc, char **argv)
   ros::Subscriber avoid_done = nh.subscribe<std_msgs::Empty>("/avoid_done", 1, avoidDone_callBack);
   ros::Subscriber gate_done = nh.subscribe<std_msgs::Empty>("/gate_done", 1, gateDone_callBack);
   ros::Subscriber vision_done = nh.subscribe<std_msgs::Empty>("/vision_done", 1, visionDone_callBack);
+
+  // 监听所有节点发出的 setpoint，用于保活兜底
+  ros::Subscriber setpoint_echo =
+      nh.subscribe<mavros_msgs::PositionTarget>("/mavros/setpoint_raw/local", 50, setpoint_echo_cb);
 
   ros::ServiceClient arming_client = nh.serviceClient<mavros_msgs::CommandBool>("mavros/cmd/arming");
   ros::ServiceClient set_mode_client = nh.serviceClient<mavros_msgs::SetMode>("mavros/set_mode");
@@ -218,7 +232,8 @@ int main(int argc, char **argv)
     }
 
     //到达起飞高度后悬停3秒
-    if (fabs(local_pos.pose.pose.position.z - ALTITUDE) < 0.2)//实际悬停高度约为 1.2 + 起飞点高度init_z(约0.1) = 1.3 m，比任务书 1.2 m 略高
+    const float takeoff_target_z = ALTITUDE + init_position_z_take_off;
+    if (fabs(local_pos.pose.pose.position.z - takeoff_target_z) < 0.2)
     {
       if(!hover_arrived){
         hover_arrived = true;
@@ -258,8 +273,32 @@ int main(int argc, char **argv)
       ROS_INFO("Mission Complete!");
       break;
     }
-    
+
     ros::spinOnce();
+
+    // 阶段节点正常时每 20Hz 发 setpoint；这里只在超时后补一帧保活悬停点。
+    if ((ros::Time::now() - last_setpoint_time).toSec() > 0.4)
+    {
+      mavros_msgs::PositionTarget sp;
+      sp.header.stamp = ros::Time::now();
+      sp.coordinate_frame = mavros_msgs::PositionTarget::FRAME_LOCAL_NED;
+      sp.type_mask =
+          mavros_msgs::PositionTarget::IGNORE_VX |
+          mavros_msgs::PositionTarget::IGNORE_VY |
+          mavros_msgs::PositionTarget::IGNORE_VZ |
+          mavros_msgs::PositionTarget::IGNORE_AFX |
+          mavros_msgs::PositionTarget::IGNORE_AFY |
+          mavros_msgs::PositionTarget::IGNORE_AFZ |
+          mavros_msgs::PositionTarget::IGNORE_YAW_RATE;
+      sp.position.x = local_pos.pose.pose.position.x;
+      sp.position.y = local_pos.pose.pose.position.y;
+      sp.position.z = local_pos.pose.pose.position.z;
+      sp.yaw = 0.0;
+      setpoint_pub.publish(sp);
+      last_setpoint_time = ros::Time::now();
+      ROS_WARN_THROTTLE(2.0, "未收到阶段节点 setpoint，状态机发送保活悬停点");
+    }
+
     rate.sleep();
   }
   

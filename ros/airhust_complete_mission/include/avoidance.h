@@ -76,6 +76,7 @@ float frame_offset_y = 4.0f;   // 超过这个水平距离的点不建图 [m]
 
 // —— 速度 ——
 float vel_sp_max = 0.55f;          // 最大水平速度 [m/s]
+float blind_forward_speed = 0.35f; // 从未收到点云时沿 +x 盲飞速度 [m/s]
 
 // —— 看门狗 ——
 float watchdog_cloud_timeout = 0.60f;  // 点云超过这么久没更新就悬停 [s]
@@ -410,9 +411,23 @@ bool watchdog(const float px, const float py)
     const double now = ros::Time::now().toSec();
     if (!g_have_cloud || (now - g_last_cloud_t) > watchdog_cloud_timeout)
     {
-        vel_sp_ENU[0] = 0.0f;
-        vel_sp_ENU[1] = 0.0f;
-        ROS_WARN_THROTTLE(1.0, "[WATCHDOG] 点云超时 %.2fs -> 悬停", now - g_last_cloud_t);
+        if (!g_have_cloud)
+        {
+            // Livox 插件没加载时点云从一开始就断。原地悬停只会等 60s 超时，
+            // 然后把飞机留在起飞区交给下个阶段，反而更容易撞起飞区的墙。
+            // 沿任务区中心线 y=0 低速前进是这里最稳的兜底。
+            vel_sp_ENU[0] = blind_forward_speed;
+            vel_sp_ENU[1] = 0.0f;
+            ROS_WARN_THROTTLE(1.0, "[WATCHDOG] 从未收到点云 -> 沿 +x 盲飞 %.2f m/s",
+                              blind_forward_speed);
+        }
+        else
+        {
+            vel_sp_ENU[0] = 0.0f;
+            vel_sp_ENU[1] = 0.0f;
+            ROS_WARN_THROTTLE(1.0, "[WATCHDOG] 点云超时 %.2fs -> 悬停",
+                              now - g_last_cloud_t);
+        }
         return true;
     }
     if (distance_c < watchdog_min_dist)

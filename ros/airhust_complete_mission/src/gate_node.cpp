@@ -33,6 +33,8 @@ int main(int argc, char** argv)
   bool door_done_sent = false;  // GATE_DOOR 的 /gate_done 只发一次
   bool ring_done_sent = false;  // GATE_RING 的 /gate_done 只发一次
   bool ring_aligned   = false;  // 环真值模式下：是否已在环前对准 y/z
+  ros::Time ring_enter_time;    // 进入 GATE_RING 的时刻
+  bool ring_enter_set = false;
 
   ros::Rate rate(20.0);
 
@@ -40,6 +42,16 @@ int main(int argc, char** argv)
   while (ros::ok())
   {
     ros::spinOnce();   //回调,更新g_phase/g_cloud/g_odom
+
+    if (g_phase == 4 && !ring_enter_set)
+    {
+      ring_enter_time = ros::Time::now();
+      ring_enter_set = true;
+    }
+    else if (g_phase != 4)
+    {
+      ring_enter_set = false;
+    }
 
     bool my_turn = (g_phase == 3 && !door_done_sent) ||
                    (g_phase == 4 && !ring_done_sent);
@@ -160,9 +172,35 @@ int main(int argc, char** argv)
           {
             float cur_x_world = g_odom.pose.pose.position.x + g_home_x;
             float ring_cy = (ring_y_min + ring_y_max) * 0.5f;
-            float target_x = (cur_x_world < ring_x_min) ? (ring_x_min + 0.3f) : (cur_x_world + 0.3f);
-            flyTo(target_x, ring_cy, 1.2f);
+            // 固定出口点，不能用 cur_x_world + 0.3 一直追，否则永远差 0.3m 到不了。
+            float pass_x = ring_x_max + 1.0f;
+            flyTo(pass_x, ring_cy, 1.2f);
             sent = true;
+            if (cur_x_world > ring_x_max + 0.7f)
+            {
+              gate_done_pub.publish(std_msgs::Empty());
+              ring_done_sent = true;
+              ROS_INFO("GATE_RING 完成（点云兜底盲穿）");
+            }
+          }
+        }
+        else
+        {
+          // 环真值和点云都没有时不能停在 phase=4 死等。
+          // 场景环带在 y∈[-5.3,-3.7]，中心线 y=-4.5 是安全通道；
+          // 等 3s 确认 latch 真值确实没来后，沿中心线穿过并推进阶段。
+          if ((ros::Time::now() - ring_enter_time).toSec() > 3.0)
+          {
+            float cur_x_world = g_odom.pose.pose.position.x + g_home_x;
+            flyTo(2.5f, -4.5f, 1.2f);
+            sent = true;
+            ROS_WARN_THROTTLE(2.0, "环真值/点云均缺失，按场景中心线盲穿");
+            if (cur_x_world > 2.2f)
+            {
+              gate_done_pub.publish(std_msgs::Empty());
+              ring_done_sent = true;
+              ROS_INFO("GATE_RING 完成（无传感兜底）");
+            }
           }
         }
       }
