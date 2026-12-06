@@ -189,11 +189,23 @@ int main(int argc, char **argv)
 
         avoidance_plan(target_x, target_y);
 
-        // 水平用速度控制，高度用位置控制。
-        // 关键：不能置 IGNORE_VX(1)/IGNORE_VY(2)，否则 velocity.x/y 被飞控忽略，
-        // position.x/y 又默认 0，飞机只会在起飞点附近飘。
-        // 置 IGNORE_VZ(4) 让 position.z 生效；加速度/力/yaw 全部忽略。
-        setpoint_raw.type_mask = 4 + 8 + 16 + 32 + 64 + 128 + 256;  // 508
+        // 水平用速度控制，高度用位置控制（避障规划器算的是速度）。
+        // MAVLink POSITION_TARGET_TYPEMASK 位定义（置 1 = 忽略该字段）：
+        //   bit0 IGNORE_PX=1, bit1 IGNORE_PY=2, bit2 IGNORE_PZ=4,
+        //   bit3 IGNORE_VX=8, bit4 IGNORE_VY=16, bit5 IGNORE_VZ=32,
+        //   bit9 FORCE=512, bit10 IGNORE_YAW=1024, bit11 IGNORE_YAW_RATE=2048
+        // 必须：忽略位置 x/y（置 1/2），保留速度 x/y（不置 8/16），
+        //       保留高度位置 z（不置 4），忽略速度 z（置 32）。
+        // 用符号名写，避免再把位号记错。
+        setpoint_raw.type_mask =
+            mavros_msgs::PositionTarget::IGNORE_PX |
+            mavros_msgs::PositionTarget::IGNORE_PY |
+            mavros_msgs::PositionTarget::IGNORE_VZ |
+            mavros_msgs::PositionTarget::IGNORE_AFX |
+            mavros_msgs::PositionTarget::IGNORE_AFY |
+            mavros_msgs::PositionTarget::IGNORE_AFZ |
+            mavros_msgs::PositionTarget::IGNORE_YAW |
+            mavros_msgs::PositionTarget::IGNORE_YAW_RATE;
         setpoint_raw.coordinate_frame = 1;
         setpoint_raw.position.x = local_pos.pose.pose.position.x;
         setpoint_raw.position.y = local_pos.pose.pose.position.y;
