@@ -19,8 +19,12 @@ SIZE = 256
 MIN_SCORE = 0.85
 MIN_GAP = 0.15
 PROCESS_EVERY = 3
-QR_MIN_AREA = 3000.0
-QR_VOTES = 3
+# 俯视相机画面里二维码可能只有几十像素见方，面积阈值不能太高；
+# 离线 1024 贴图面积 54 万，运行时缩到画面里通常几千，3000 偏严。
+QR_MIN_AREA = 500.0
+QR_VOTES = 2
+# 到达二维码上方后先悬停这么久，优先等视觉解码，再退回话题真值
+QR_WAIT_VISION = 4.0
 
 QR_POS = (13.0, 0.0)
 QR_H = 1.2
@@ -133,37 +137,56 @@ def make_sp(x, y, z, yaw=0.0):
     return sp
 
 
-def decode_qr(frame):
-    global qr_text
-    found = None
+def _qr_try(cand):
+    """对单个候选图尝试解码，返回 (text, area) 或 (None, 0)。"""
+    # 先试多码检测，再试单码
     try:
-        ok, texts, pts, _ = qr_detector.detectAndDecodeMulti(frame)
+        ok, texts, pts, _ = qr_detector.detectAndDecodeMulti(cand)
     except Exception:
         ok, texts, pts = False, (), None
     if ok and texts:
         for i, t in enumerate(texts):
-            if not t or len(t) < 3:
-                continue
-            if pts is not None and i < len(pts):
-                if cv2.contourArea(pts[i].astype(np.float32)) < QR_MIN_AREA:
-                    continue
-            found = t
+            if t and len(t) >= 3:
+                area = (cv2.contourArea(pts[i].astype(np.float32))
+                        if pts is not None and i < len(pts) else 0.0)
+                if area >= QR_MIN_AREA:
+                    return t, area
+    try:
+        t, p, _ = qr_detector.detectAndDecode(cand)
+    except Exception:
+        t, p = "", None
+    if t and len(t) >= 3 and p is not None:
+        area = cv2.contourArea(p.astype(np.float32))
+        if area >= QR_MIN_AREA:
+            return t, area
+    return None, 0.0
+
+
+def decode_qr(frame):
+    """多尺度 + 多种朝向尝试，应对俯视相机下二维码过小/镜像。"""
+    global qr_text
+    # 生成候选：原图、2x/3x 放大、以及各自水平镜像
+    cands = []
+    h, w = frame.shape[:2]
+    for scale in (1, 2, 3):
+        im = frame if scale == 1 else cv2.resize(
+            frame, (w * scale, h * scale), interpolation=cv2.INTER_CUBIC)
+        cands.append(im)
+        cands.append(cv2.flip(im, 1))     # 镜像兜底
+    found, area = None, 0.0
+    for cand in cands:
+        t, a = _qr_try(cand)
+        if t is not None:
+            found, area = t, a
             break
-    if found is None:
-        try:
-            t, p, _ = qr_detector.detectAndDecode(frame)
-        except Exception:
-            t, p = "", None
-        if t and len(t) >= 3 and p is not None:
-            if cv2.contourArea(p.astype(np.float32)) >= QR_MIN_AREA:
-                found = t
     if found is None:
         qr_votes.clear()
         return
     qr_votes[found] = qr_votes.get(found, 0) + 1
     if qr_votes[found] >= QR_VOTES and found != qr_text:
         qr_text = found
-        rospy.loginfo("视觉解码: %s（连续 %d 帧）" % (found, qr_votes[found]))
+        rospy.loginfo("视觉解码: %s（连续 %d 帧, 面积 %.0f）" % (
+            found, qr_votes[found], area))
         pub_qr.publish(String(data=found))
 
 
@@ -307,8 +330,13 @@ def run():
                 t_step = now
 
         elif step == "WAIT_QR":
+            # 先在二维码上方悬停一小段，优先等视觉解码成功；
+            # 只有视觉迟迟解不出才退回话题真值，保证测试端无真值时也能解码。
+            target = [QR_POS[0], QR_POS[1], QR_H]
             if qr_text:
                 goal = qr_text
+            elif (now - t_step).to_sec() < QR_WAIT_VISION:
+                goal = ""          # 悬停等待视觉解码
             elif topic_qr:
                 goal = topic_qr
             elif (now - t_step).to_sec() > 12:
