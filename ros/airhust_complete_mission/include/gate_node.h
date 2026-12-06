@@ -6,6 +6,7 @@
 #include<std_msgs/Int32.h>  //  /mission_phase
 #include<std_msgs/Empty.h>  //  /gate_done
 #include <sensor_msgs/PointCloud2.h>
+#include <geometry_msgs/Point.h>
 #include <mavros_msgs/PositionTarget.h>
 #include <nav_msgs/Odometry.h>
 #include <pcl/point_cloud.h>
@@ -55,6 +56,17 @@ void cloudCb(const sensor_msgs::PointCloud2::ConstPtr& msg) {
 void odomCb(const nav_msgs::Odometry::ConstPtr& msg) {
   g_odom = *msg;
   g_have_odom = true;
+}
+
+//环真值坐标（world 系，由 mission_spawner 发布，latch）
+float g_ring_x = 0.0f, g_ring_y = -4.5f, g_ring_z = 1.2f;
+bool  g_have_ring = false;
+void ringPosCb(const geometry_msgs::Point::ConstPtr& msg) {
+  g_ring_x = msg->x;
+  g_ring_y = msg->y;
+  g_ring_z = msg->z;
+  g_have_ring = true;
+  ROS_INFO("收到环真值坐标 (%.2f, %.2f, %.2f)", g_ring_x, g_ring_y, g_ring_z);
 }
 
 //detection

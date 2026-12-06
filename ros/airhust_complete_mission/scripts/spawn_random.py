@@ -175,8 +175,12 @@ def main():
     answer, layout = sp.vision()
 
     pub = rospy.Publisher("/mission/qr_text", String, queue_size=1, latch=True)
+    # 发布环的真值坐标（world 系），供 gate_node 直接飞向环心穿环，
+    # 避免 Livox 点云对薄片环检测不稳导致的撞环/绕环/卡死。
+    pub_ring = rospy.Publisher("/mission/ring_pos", Point, queue_size=1, latch=True)
     rospy.sleep(0.5)
     pub.publish(String(data=answer))
+    pub_ring.publish(Point(x=ring[0], y=ring[1], z=RING_Z))
 
     rospy.loginfo("=" * 46)
     rospy.loginfo("柱子: %s" % ["(%.2f, %.2f)" % p for p in pillars])

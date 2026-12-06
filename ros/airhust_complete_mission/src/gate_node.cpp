@@ -15,6 +15,7 @@ int main(int argc, char** argv)
   ros::Subscriber phase_sub = nh.subscribe<std_msgs::Int32>("/mission_phase", 1, phaseCb);
   ros::Subscriber cloud_sub = nh.subscribe<sensor_msgs::PointCloud2>("/cloud_registered", 1, cloudCb);
   ros::Subscriber odom_sub  = nh.subscribe<nav_msgs::Odometry>("/mavros/local_position/odom", 10, odomCb);
+  ros::Subscriber ring_sub  = nh.subscribe<geometry_msgs::Point>("/mission/ring_pos", 1, ringPosCb);
 
   //读参数（覆盖 .h 里的默认值）
   pnh.param<float>("home_x", g_home_x, -9.5f);
@@ -31,6 +32,7 @@ int main(int argc, char** argv)
   int  door_idx       = 0;      // 当前穿第几扇门：0=门1, 1=门2
   bool door_done_sent = false;  // GATE_DOOR 的 /gate_done 只发一次
   bool ring_done_sent = false;  // GATE_RING 的 /gate_done 只发一次
+  bool ring_aligned   = false;  // 环真值模式下：是否已在环前对准 y/z
 
   ros::Rate rate(20.0);
 
@@ -96,35 +98,69 @@ int main(int argc, char** argv)
       //GATE_RING
       else if (g_phase == 4)
       {
-        float cx = 0, cy = 0, cz = 0;
-        if (detectRing(cx, cy, cz))
+        //首选：摆放脚本发的环真值坐标，确定性穿环，不依赖点云检测。
+        //环是薄片框，Livox 常常只扫到一条边，包围盒中心算出来正好落在框上，
+        //导致飞向环边撞住 / 绕开 / 判定线永远到不了 → phase 卡死在 4。
+        if (g_have_ring)
         {
-          //同样飞到环后方一点，才能越过 cx+0.3 判定线
-          flyTo(cx + 0.8f, cy, cz);
-          sent = true;
+          float cur_x = g_odom.pose.pose.position.x;               // local
+          float cur_y = g_odom.pose.pose.position.y;               // local
+          float cur_z = g_odom.pose.pose.position.z;
+          float ring_x_local = g_ring_x - g_home_x;                // 环心 local x
+          float ring_y_local = g_ring_y - g_home_y;                // 环心 local y
 
-          float cur_x = g_odom.pose.pose.position.x;
-          if (cur_x > (cx - g_home_x) + 0.3f)
+          if (!ring_aligned)
           {
-            gate_done_pub.publish(std_msgs::Empty());
-            ring_done_sent = true;
-            ROS_INFO("GATE_RING 完成");
+            //第一步：先把 y/z 对准环口（环内径 y≈1m、z≈0.75m），x 停在环前 0.8m。
+            //避免从侧面斜穿时蹭到环框。
+            float pre_x = ring_x_local - 0.8f;
+            flyTo(g_ring_x - 0.8f, g_ring_y, g_ring_z);
+            sent = true;
+            if (fabs(cur_y - ring_y_local) < 0.15f &&
+                fabs(cur_z - g_ring_z) < 0.15f &&
+                fabs(cur_x - pre_x) < 0.2f)
+            {
+              ring_aligned = true;
+              ROS_INFO("环口已对准，开始直线穿环 (环心 world %.2f,%.2f)", g_ring_x, g_ring_y);
+            }
+          }
+          else
+          {
+            //第二步：沿直线穿过环心到环后 1.0m，越过判定线。
+            flyTo(g_ring_x + 1.0f, g_ring_y, g_ring_z);
+            sent = true;
+            if (cur_x > ring_x_local + 0.3f)
+            {
+              gate_done_pub.publish(std_msgs::Empty());
+              ring_done_sent = true;
+              ROS_INFO("GATE_RING 完成");
+            }
           }
         }
         else
         {
-          //检测失败时绝不能保持当前 y 闷头 +x 推进：
-          //避障结束时 y 常被挤到 -3 附近（门墙那条带），直推会撞门墙。
-          //改为强制把 y 拉回环带中心，x 推进到环口，飞近了点云够了 detectRing 会接管。
-          float cur_x_world = g_odom.pose.pose.position.x + g_home_x;
-          float ring_cy = (ring_y_min + ring_y_max) * 0.5f;   // -4.5，环带中心
-          float target_x;
-          if (cur_x_world < ring_x_min)
-            target_x = ring_x_min + 0.3f;   // 还没进 ROI：推进到环口
+          //兜底：真值话题没收到时退回点云检测（原逻辑）。
+          float cx = 0, cy = 0, cz = 0;
+          if (detectRing(cx, cy, cz))
+          {
+            flyTo(cx + 0.8f, cy, cz);
+            sent = true;
+            float cur_x = g_odom.pose.pose.position.x;
+            if (cur_x > (cx - g_home_x) + 0.3f)
+            {
+              gate_done_pub.publish(std_msgs::Empty());
+              ring_done_sent = true;
+              ROS_INFO("GATE_RING 完成（点云检测）");
+            }
+          }
           else
-            target_x = cur_x_world + 0.3f;  // 已进 ROI：继续往前找环
-          flyTo(target_x, ring_cy, 1.2f);   // 关键：y 强制回到环带
-          sent = true;
+          {
+            float cur_x_world = g_odom.pose.pose.position.x + g_home_x;
+            float ring_cy = (ring_y_min + ring_y_max) * 0.5f;
+            float target_x = (cur_x_world < ring_x_min) ? (ring_x_min + 0.3f) : (cur_x_world + 0.3f);
+            flyTo(target_x, ring_cy, 1.2f);
+            sent = true;
+          }
         }
       }
 
