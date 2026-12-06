@@ -45,10 +45,13 @@ int main(int argc, char** argv)
                    (g_phase == 4 && !ring_done_sent);
     bool sent = false;   //本轮是否已经发过setpoint
 
-    if (my_turn && g_have_cloud && g_have_odom)
+    //注意：真值穿环模式不需要点云，不能用 g_have_cloud 当总开关，
+    //否则点云一断（Livox 插件未加载）整个节点被跳过、飞机悬停不动。
+    //点云检测只在门阶段/兜底分支内部才需要，那里各自判断。
+    if (my_turn && g_have_odom)
     {
-      //GATE_DOOR
-      if (g_phase == 3)
+      //GATE_DOOR（门检测依赖点云，无点云时跳过本分支）
+      if (g_phase == 3 && g_have_cloud)
       {
         //场景里近门 x∈[-1,0]、远门 x=2.0，飞机朝 +x 飞先遇近门。
         //door_idx==0 必须先飞近门，否则会直接飞过近门撞墙。
@@ -137,9 +140,9 @@ int main(int argc, char** argv)
             }
           }
         }
-        else
+        else if (g_have_cloud)
         {
-          //兜底：真值话题没收到时退回点云检测（原逻辑）。
+          //兜底：真值话题没收到、且有点云时，退回点云检测（原逻辑）。
           float cx = 0, cy = 0, cz = 0;
           if (detectRing(cx, cy, cz))
           {
