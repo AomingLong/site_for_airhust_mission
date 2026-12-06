@@ -33,7 +33,12 @@ REACH_TOL = 0.3
 CLIMB_IF_X_LT = 10.0
 VIS_PHASE = 5
 
-TYPE_MASK = 2552
+# 位置 XYZ 受控，速度/加速度/yaw_rate 忽略。
+# 额外置 IGNORE_YAW(1024)：任务书 4.4 对视觉阶段机头朝向无要求，
+# 不再每帧把 yaw 拧向 0，保持当前朝向，避免降落时机身斜着停。
+# 位定义: 1=PX 2=PY 4=PZ 8=VX 16=VY 32=VZ 64=AFX 128=AFY 256=AFZ
+#         512=FORCE 1024=YAW 2048=YAW_RATE
+TYPE_MASK = 2552 | 1024  # = 3576
 
 bridge = CvBridge()
 hists = {}
