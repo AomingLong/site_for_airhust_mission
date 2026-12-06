@@ -189,9 +189,14 @@ int main(int argc, char **argv)
 
         avoidance_plan(target_x, target_y);
 
-        // 水平速度 + 高度位置，忽略 yaw
-        setpoint_raw.type_mask = 1 + 2 + 32 + 64 + 128 + 256 + 512 + 1024 + 2048;
+        // 水平用速度控制，高度用位置控制。
+        // 关键：不能置 IGNORE_VX(1)/IGNORE_VY(2)，否则 velocity.x/y 被飞控忽略，
+        // position.x/y 又默认 0，飞机只会在起飞点附近飘。
+        // 置 IGNORE_VZ(4) 让 position.z 生效；加速度/力/yaw 全部忽略。
+        setpoint_raw.type_mask = 4 + 8 + 16 + 32 + 64 + 128 + 256;  // 508
         setpoint_raw.coordinate_frame = 1;
+        setpoint_raw.position.x = local_pos.pose.pose.position.x;
+        setpoint_raw.position.y = local_pos.pose.pose.position.y;
         setpoint_raw.position.z = hold_z;
         setpoint_raw.velocity.x = vel_sp_ENU[0];
         setpoint_raw.velocity.y = vel_sp_ENU[1];
